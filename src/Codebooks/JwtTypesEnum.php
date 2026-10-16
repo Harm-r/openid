@@ -22,7 +22,16 @@ enum JwtTypesEnum: string
 
     case Jwt = 'JWT';
 
+    // OpenID4VCI 1.0 Appendix D.1.
+    case KeyAttestationJwt = 'key-attestation+jwt';
+
     case LogoutJwt = 'logout+jwt';
+
+    // draft-ietf-oauth-attestation-based-client-auth-07 section 5.1.
+    case OAuthClientAttestationJwt = 'oauth-client-attestation+jwt';
+
+    // draft-ietf-oauth-attestation-based-client-auth-07 section 5.2.
+    case OAuthClientAttestationPopJwt = 'oauth-client-attestation-pop+jwt';
 
     case OpenId4VciProofJwt = 'openid4vci-proof+jwt';
 

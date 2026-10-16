@@ -8,4 +8,5 @@
 5. [Outbound Destination Policy](6-outbound-destination-policy.md)
 6. [Decentralized Identifier (DID) Tools](7-did.md)
 7. [OAuth 2.0 Tools](9-oauth2.md)
-8. [Upgrading](8-upgrading.md)
+8. [X.509 Tools](10-x509.md)
+9. [Upgrading](8-upgrading.md)

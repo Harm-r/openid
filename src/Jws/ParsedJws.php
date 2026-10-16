@@ -14,6 +14,7 @@ use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Jwks\Factories\JwksDecoratorFactory;
 use SimpleSAML\OpenID\Serializers\JwsSerializerEnum;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\X509\CertificateChain;
 use Throwable;
 
 /**
@@ -328,18 +329,34 @@ class ParsedJws
 
 
     /**
+     * Verifies the signature with a key of the given key set. A signature the verifier can not check with these
+     * keys at all, such as one made with an algorithm the verifier was not built with, which the JOSE library
+     * throws for rather than answering false, is a signature which does not verify: a JwsException, with the
+     * library's exception as the previous one. A key set which can not be read is the caller's, and throws as
+     * the JOSE library has it.
+     *
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @phpstan-ignore missingType.iterableValue (JWKS array is validated later)
      */
     public function verifyWithKeySet(array $jwks, int $signatureIndex = 0): void
     {
-        if (
-            !$this->jwsVerifierDecorator->verifyWithKeySet(
+        $jwksDecorator = $this->jwksDecoratorFactory->fromKeySetData($jwks);
+
+        try {
+            $isVerified = $this->jwsVerifierDecorator->verifyWithKeySet(
                 $this->jwsDecorator,
-                $this->jwksDecoratorFactory->fromKeySetData($jwks),
+                $jwksDecorator,
                 $signatureIndex,
-            )
-        ) {
+            );
+        } catch (Throwable $throwable) {
+            throw new JwsException(
+                'Could not verify JWS signature: ' . $throwable->getMessage(),
+                (int)$throwable->getCode(),
+                $throwable,
+            );
+        }
+
+        if (!$isVerified) {
             throw new JwsException('Could not verify JWS signature.');
         }
     }
@@ -357,6 +374,66 @@ class ParsedJws
                 $key,
             ],
         ]);
+    }
+
+
+    /**
+     * The "x5c" header parameter as the token carries it. RFC 7515 section 4.1.6: "The certificate or certificate
+     * chain is represented as a JSON array of certificate value strings." What the strings hold is
+     * X509\Factories\CertificateFactory::chainFromX5c()'s to read.
+     *
+     * @return ?non-empty-list<non-empty-string>
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
+     */
+    public function getX509CertificateChain(): ?array
+    {
+        $claimKey = ClaimsEnum::X5c->value;
+
+        $x5c = $this->getHeaderClaim($claimKey);
+
+        return is_null($x5c) ? null : $this->helpers->type()->enforceNonEmptyListOfNonEmptyStrings($x5c, $claimKey);
+    }
+
+
+    /**
+     * Verifies the signature with the key of the leaf certificate of a validated certificate path: the one
+     * X509\CertificatePathValidator::validate() returns for the token's "x5c" and the caller's trust anchors.
+     * The path has to start with the token's first "x5c" certificate, so that the key is the one the token
+     * names, and the key has to be one the token's algorithm can be used with
+     * (Helpers\Jwk::enforceKeyFitsSignatureAlgorithm()).
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
+     */
+    public function verifyWithX509CertificatePath(CertificateChain $validatedPath): void
+    {
+        $x5c = $this->getX509CertificateChain() ?? throw new JwsException(
+            'No X.509 certificate chain header claim found.',
+        );
+
+        if (!hash_equals($validatedPath->getLeaf()->getX5cValue(), $x5c[0])) {
+            throw new JwsException('The certificate path does not start with the first certificate of the token.');
+        }
+
+        $algorithm = $this->getAlgorithm() ?? throw new JwsException('No Algorithm header claim found.');
+
+        try {
+            $jwk = $validatedPath->getLeaf()->getPublicKeyJwk();
+            $this->helpers->jwk()->enforceKeyFitsSignatureAlgorithm(
+                $jwk,
+                SignatureAlgorithmEnum::from($algorithm),
+                ClaimsEnum::X5c->value,
+            );
+        } catch (Throwable $throwable) {
+            throw new JwsException(
+                'The key of the leaf certificate can not verify the token: ' . $throwable->getMessage(),
+                (int)$throwable->getCode(),
+                $throwable,
+            );
+        }
+
+        $this->verifyWithKey($jwk);
     }
 
 

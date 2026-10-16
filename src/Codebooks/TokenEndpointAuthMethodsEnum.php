@@ -14,5 +14,8 @@ enum TokenEndpointAuthMethodsEnum: string
 
     case PrivateKeyJwt = 'private_key_jwt';
 
+    // draft-ietf-oauth-attestation-based-client-auth-07 section 13.4
+    case AttestJwtClientAuth = 'attest_jwt_client_auth';
+
     case None = 'none';
 }

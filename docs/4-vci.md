@@ -123,3 +123,54 @@ $verifiableCredential = $verifiableCredentialTools->sdJwtVcFactory()->fromData(
 // JwsSerializerEnum::Compact.
 $token = $verifiableCredential->getToken();
 ```
+
+## Key attestations
+
+A key attestation (OpenID4VCI 1.0 Appendix D.1, `key-attestation+jwt`) is a
+statement by a Wallet Provider or a key storage component about keys and how
+they are kept. It travels in the `key_attestation` header of a `jwt` proof
+(Appendix F.1), or as the `attestation` proof itself (Appendix F.3).
+`$verifiableCredentialTools->keyAttestationFactory()` builds and parses one.
+
+Construction checks the JWT itself: `typ`, an algorithm this library knows and
+not `none`, an `iat` no further ahead than the leeway, and `attested_keys`, a
+non-empty array of public keys (held to the checks DPoP keys are); when
+present, an `exp` which has not passed, `key_storage` and
+`user_authentication` as non-empty arrays of strings, `certification` as a
+URI, `nonce` as a string and `status` as an object.
+
+The rest is the issuer's. Only the parsing and the signature check throw; the
+other checks return a value, which the issuer has to act on:
+
+```php
+$keyAttestation = $verifiableCredentialTools->keyAttestationFactory()
+    ->fromToken($keyAttestationToken);
+
+// The signature, by a signer the issuer trusts for key attestations. HAIP 1.0
+// section 4.5.1 has the key in the x5c header.
+$path = $x509Tools->certificatePathValidator()->validate(
+    $x509Tools->certificateFactory()->chainFromX5c(
+        $keyAttestation->getX509CertificateChain(),
+    ),
+    $keyAttestationTrustAnchors,
+);
+$keyAttestation->verifyWithX509CertificatePath($path);
+
+// Appendix D.1: "exp" is required with the jwt proof type.
+if ($isJwtProof && is_null($keyAttestation->getExpirationTime())) {
+    // Refuse with invalid_proof.
+}
+
+// Appendices F.1 and F.3: the nonce is a c_nonce this issuer provided. A
+// missing one is invalid_proof, a wrong or stale one invalid_nonce.
+$nonce = $keyAttestation->getNonce();
+
+// Appendix D.1, with the jwt proof type: the proof is signed by one of the
+// attested keys.
+if ($isJwtProof && !$keyAttestation->hasAttestedKey($proofKey)) {
+    // Refuse with invalid_proof.
+}
+
+// And whether getKeyStorage() and getUserAuthentication() meet the issuer's
+// requirements.
+```

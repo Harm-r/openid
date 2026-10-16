@@ -28,6 +28,7 @@ use SimpleSAML\OpenID\SupportedSerializers;
 use SimpleSAML\OpenID\VerifiableCredentials;
 use SimpleSAML\OpenID\VerifiableCredentials\ClaimsPathPointerResolver;
 use SimpleSAML\OpenID\VerifiableCredentials\Factories\CredentialOfferFactory;
+use SimpleSAML\OpenID\VerifiableCredentials\Factories\KeyAttestationFactory;
 use SimpleSAML\OpenID\VerifiableCredentials\Factories\OpenId4VciProofFactory;
 use SimpleSAML\OpenID\VerifiableCredentials\Factories\TxCodeFactory;
 use SimpleSAML\OpenID\VerifiableCredentials\SdJwtVc\Factories\SdJwtVcFactory;
@@ -52,6 +53,7 @@ use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel2\Factories\VcSdJwtFactor
 #[UsesClass(JwtVcJsonFactory::class)]
 #[UsesClass(CredentialOfferFactory::class)]
 #[UsesClass(OpenId4VciProofFactory::class)]
+#[UsesClass(KeyAttestationFactory::class)]
 #[UsesClass(DisclosureFactory::class)]
 #[UsesClass(DisclosureBagFactory::class)]
 #[UsesClass(SdJwtVcFactory::class)]
@@ -199,6 +201,12 @@ final class VerifiableCredentialsTest extends TestCase
             OpenId4VciProofFactory::class,
             $sut->openId4VciProofFactory(),
         );
+
+        $this->assertInstanceOf(
+            KeyAttestationFactory::class,
+            $sut->keyAttestationFactory(),
+        );
+        $this->assertSame($sut->keyAttestationFactory(), $sut->keyAttestationFactory());
 
         $this->assertInstanceOf(
             DisclosureFactory::class,

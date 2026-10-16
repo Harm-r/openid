@@ -17,4 +17,10 @@ enum HttpHeadersEnum: string
 
     // RFC 9449 section 8
     case DPoPNonce = 'DPoP-Nonce';
+
+    // draft-ietf-oauth-attestation-based-client-auth-07 section 6.1
+    case OAuthClientAttestation = 'OAuth-Client-Attestation';
+
+    // draft-ietf-oauth-attestation-based-client-auth-07 section 6.1
+    case OAuthClientAttestationPop = 'OAuth-Client-Attestation-PoP';
 }

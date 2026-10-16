@@ -52,6 +52,9 @@ enum ClaimsEnum: string
     // Access token hash of a DPoP proof, RFC 9449 section 4.2
     case Ath = 'ath';
 
+    // Keys a key attestation attests, OpenID4VCI 1.0 Appendix D.1
+    case AttestedKeys = 'attested_keys';
+
     // Audience
     case Aud = 'aud';
 
@@ -95,6 +98,12 @@ enum ClaimsEnum: string
     // Code hash
     case CHash = 'c_hash';
 
+    // Certification of a key storage component, OpenID4VCI 1.0 Appendix D.1
+    case Certification = 'certification';
+
+    // Client Attestation PoP challenge, draft-ietf-oauth-attestation-based-client-auth-07 section 5.2
+    case Challenge = 'challenge';
+
     case ClaimTypesSupported = 'claim_types_supported';
 
     case Claims = 'claims';
@@ -104,6 +113,12 @@ enum ClaimsEnum: string
     case ClaimsSupported = 'claims_supported';
 
     case ClaimsParameterSupported = 'claims_parameter_supported';
+
+    // Authorization Server metadata, draft-ietf-oauth-attestation-based-client-auth-07 section 10.1
+    case ClientAttestationPopSigningAlgValuesSupported = 'client_attestation_pop_signing_alg_values_supported';
+
+    // Authorization Server metadata, draft-ietf-oauth-attestation-based-client-auth-07 section 10.1
+    case ClientAttestationSigningAlgValuesSupported = 'client_attestation_signing_alg_values_supported';
 
     case ClientId = 'client_id';
 
@@ -312,6 +327,9 @@ enum ClaimsEnum: string
 
     // KeyId
     case Kid = 'kid';
+
+    // JOSE header of a jwt proof carrying a key attestation, OpenID4VCI 1.0 Appendix F.1
+    case KeyAttestation = 'key_attestation';
 
     case KeyAttestationsRequired = 'key_attestations_required';
 

@@ -30,7 +30,11 @@ use SimpleSAML\OpenID\Jws\JwsDecoratorBuilder;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\OAuth2;
+use SimpleSAML\OpenID\OAuth2\ClientAttestation;
+use SimpleSAML\OpenID\OAuth2\ClientAttestationPop;
 use SimpleSAML\OpenID\OAuth2\DpopProof;
+use SimpleSAML\OpenID\OAuth2\Factories\ClientAttestationFactory;
+use SimpleSAML\OpenID\OAuth2\Factories\ClientAttestationPopFactory;
 use SimpleSAML\OpenID\OAuth2\Factories\DpopProofFactory;
 use SimpleSAML\OpenID\OAuth2\Factories\JwtAccessTokenFactory;
 use SimpleSAML\OpenID\Serializers\JwsSerializerBag;
@@ -57,6 +61,10 @@ use SimpleSAML\OpenID\SupportedSerializers;
 #[UsesClass(ClaimFactory::class)]
 #[UsesClass(JwtAccessTokenFactory::class)]
 #[UsesClass(DpopProofFactory::class)]
+#[UsesClass(ClientAttestationFactory::class)]
+#[UsesClass(ClientAttestationPopFactory::class)]
+#[UsesClass(ClientAttestation::class)]
+#[UsesClass(ClientAttestationPop::class)]
 #[UsesClass(ParsedJwsFactory::class)]
 #[UsesClass(DpopProof::class)]
 #[UsesClass(ParsedJws::class)]
@@ -110,6 +118,8 @@ final class OAuth2Test extends TestCase
         $this->assertInstanceOf(ClaimFactory::class, $oAuth2->claimFactory());
         $this->assertInstanceOf(JwtAccessTokenFactory::class, $oAuth2->jwtAccessTokenFactory());
         $this->assertInstanceOf(DpopProofFactory::class, $oAuth2->dpopProofFactory());
+        $this->assertInstanceOf(ClientAttestationFactory::class, $oAuth2->clientAttestationFactory());
+        $this->assertInstanceOf(ClientAttestationPopFactory::class, $oAuth2->clientAttestationPopFactory());
     }
 
 
@@ -135,6 +145,8 @@ final class OAuth2Test extends TestCase
         $this->assertSame($oAuth2->claimFactory(), $oAuth2->claimFactory());
         $this->assertSame($oAuth2->jwtAccessTokenFactory(), $oAuth2->jwtAccessTokenFactory());
         $this->assertSame($oAuth2->dpopProofFactory(), $oAuth2->dpopProofFactory());
+        $this->assertSame($oAuth2->clientAttestationFactory(), $oAuth2->clientAttestationFactory());
+        $this->assertSame($oAuth2->clientAttestationPopFactory(), $oAuth2->clientAttestationPopFactory());
     }
 
 
@@ -167,6 +179,72 @@ final class OAuth2Test extends TestCase
         $this->expectExceptionMessage('Issued At claim');
 
         $oAuth2->dpopProofFactory(new DateInterval('PT10S'))
+            ->fromData($signingKey, SignatureAlgorithmEnum::RS256, $payload);
+    }
+
+
+    public function testClientAttestationFactoriesWithTheirOwnLeewayAreNotTheKeptOnes(): void
+    {
+        $oAuth2 = $this->sut();
+
+        $this->assertNotSame(
+            $oAuth2->clientAttestationFactory(),
+            $oAuth2->clientAttestationFactory(new DateInterval('PT10S')),
+        );
+        $this->assertNotSame(
+            $oAuth2->clientAttestationPopFactory(),
+            $oAuth2->clientAttestationPopFactory(new DateInterval('PT10S')),
+        );
+    }
+
+
+    public function testAClientAttestationFactoryHoldsAttestationsToItsOwnLeeway(): void
+    {
+        $oAuth2 = $this->sut();
+        $signingKey = new JwkDecorator(JWKFactory::createRSAKey(2048));
+        $payload = [
+            'iss' => 'https://attester.example.org',
+            'sub' => 'https://wallet.example.org',
+            'exp' => time() + 300,
+            'nbf' => time() + 30,
+            'cnf' => ['jwk' => $oAuth2->helpers()->jwk()->getRequiredMembers(
+                JWKFactory::createECKey('P-256')->toPublic()->all(),
+            )],
+        ];
+
+        $this->assertInstanceOf(
+            ClientAttestation::class,
+            $oAuth2->clientAttestationFactory()->fromData($signingKey, SignatureAlgorithmEnum::RS256, $payload),
+        );
+
+        $this->expectException(JwsException::class);
+        $this->expectExceptionMessage('Not Before claim');
+
+        $oAuth2->clientAttestationFactory(new DateInterval('PT10S'))
+            ->fromData($signingKey, SignatureAlgorithmEnum::RS256, $payload);
+    }
+
+
+    public function testAClientAttestationPopFactoryHoldsPopsToItsOwnLeeway(): void
+    {
+        $oAuth2 = $this->sut();
+        $signingKey = new JwkDecorator(JWKFactory::createRSAKey(2048));
+        $payload = [
+            'iss' => 'https://wallet.example.org',
+            'aud' => 'https://as.example.org',
+            'jti' => 'd25d00ab-552b-46fc-ae19-98f440f25064',
+            'iat' => time() + 30,
+        ];
+
+        $this->assertInstanceOf(
+            ClientAttestationPop::class,
+            $oAuth2->clientAttestationPopFactory()->fromData($signingKey, SignatureAlgorithmEnum::RS256, $payload),
+        );
+
+        $this->expectException(JwsException::class);
+        $this->expectExceptionMessage('Issued At claim');
+
+        $oAuth2->clientAttestationPopFactory(new DateInterval('PT10S'))
             ->fromData($signingKey, SignatureAlgorithmEnum::RS256, $payload);
     }
 

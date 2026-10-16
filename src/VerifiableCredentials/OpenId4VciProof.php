@@ -62,21 +62,6 @@ class OpenId4VciProof extends ParsedJws
 
 
     /**
-     * @return ?non-empty-string[]
-     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
-     * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
-     */
-    public function getX509CertificateChain(): ?array
-    {
-        $claimKey = ClaimsEnum::X5c->value;
-
-        $x5c = $this->getHeaderClaim($claimKey);
-
-        return is_null($x5c) ? null : $this->helpers->type()->ensureArrayWithValuesAsNonEmptyStrings($x5c, $claimKey);
-    }
-
-
-    /**
      * @return string[]
      * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException

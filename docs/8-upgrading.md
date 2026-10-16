@@ -8,6 +8,38 @@ it moves.
 Purely additive API — a new class, a new optional argument with a default that
 preserves the old behaviour — is not listed here.
 
+## 0.12.0
+
+### The `openssl` extension is required
+
+The X.509 tools (`\SimpleSAML\OpenID\X509`) validate certificate chains with
+PHP's `openssl` extension, which `composer.json` now requires (`ext-openssl`).
+It also requires `spomky-labs/pki-framework` directly; every supported version
+of `web-token/jwt-library` already requires it. Comparing certificate names
+needs Unicode normalization, which `symfony/polyfill-intl-normalizer`, now
+required as well, provides where the `intl` extension is not installed.
+
+### A signature the verifier can not check is a `JwsException`
+
+`ParsedJws::verifyWithKeySet()` and `verifyWithKey()`, and so every token type
+built on `ParsedJws`, let the JOSE library's own exception through when the
+verifier could not check the signature at all, such as one made with an
+algorithm the verifier was not built with (`InvalidArgumentException: The
+algorithm "ES384" is not supported.`). They now throw `JwsException`, as they
+document, with the JOSE library's exception as the previous one: such a
+signature does not verify. Code which caught `JwsException` only, expecting
+everything else to be a fault of its own, now sees these as failed
+verifications. A key set which can not be read still throws as before.
+
+### An `x5c` header parameter is held to a non-empty array of strings
+
+`ParsedJws::getX509CertificateChain()` is new, and `OpenId4VciProof`, which
+had a getter of that name of its own, now inherits it. The inherited getter
+takes a non-empty JSON array of non-empty strings only, as RFC 7515 section
+4.1.6 has `x5c` be an array of certificates. A proof whose `x5c` is an empty
+array, or a JSON object of strings, used to construct and is now refused, with
+the failure in the construction's `JwsException`.
+
 ## 0.11.0
 
 ### Timestamps are held to the NumericDate type

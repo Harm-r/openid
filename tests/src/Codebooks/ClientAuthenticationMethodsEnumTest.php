@@ -18,6 +18,7 @@ final class ClientAuthenticationMethodsEnumTest extends TestCase
         $this->assertFalse(ClientAuthenticationMethodsEnum::ClientSecretPost->isNone());
         $this->assertFalse(ClientAuthenticationMethodsEnum::ClientSecretJwt->isNone());
         $this->assertFalse(ClientAuthenticationMethodsEnum::PrivateKeyJwt->isNone());
+        $this->assertFalse(ClientAuthenticationMethodsEnum::AttestJwtClientAuth->isNone());
     }
 
 
@@ -28,5 +29,6 @@ final class ClientAuthenticationMethodsEnumTest extends TestCase
         $this->assertTrue(ClientAuthenticationMethodsEnum::ClientSecretPost->isNotNone());
         $this->assertTrue(ClientAuthenticationMethodsEnum::ClientSecretJwt->isNotNone());
         $this->assertTrue(ClientAuthenticationMethodsEnum::PrivateKeyJwt->isNotNone());
+        $this->assertTrue(ClientAuthenticationMethodsEnum::AttestJwtClientAuth->isNotNone());
     }
 }

@@ -22,6 +22,7 @@ use SimpleSAML\OpenID\SdJwt\Factories\DisclosureFactory;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 use SimpleSAML\OpenID\VerifiableCredentials\ClaimsPathPointerResolver;
 use SimpleSAML\OpenID\VerifiableCredentials\Factories\CredentialOfferFactory;
+use SimpleSAML\OpenID\VerifiableCredentials\Factories\KeyAttestationFactory;
 use SimpleSAML\OpenID\VerifiableCredentials\Factories\OpenId4VciProofFactory;
 use SimpleSAML\OpenID\VerifiableCredentials\Factories\TxCodeFactory;
 use SimpleSAML\OpenID\VerifiableCredentials\SdJwtVc\Factories\SdJwtVcFactory;
@@ -66,6 +67,8 @@ class VerifiableCredentials
     protected ?CredentialOfferFactory $credentialOfferFactory = null;
 
     protected ?OpenId4VciProofFactory $openId4VciProofFactory = null;
+
+    protected ?KeyAttestationFactory $keyAttestationFactory = null;
 
     protected ?DisclosureFactory $disclosureFactory = null;
 
@@ -204,6 +207,20 @@ class VerifiableCredentials
     public function openId4VciProofFactory(): OpenId4VciProofFactory
     {
         return $this->openId4VciProofFactory ??= new OpenId4VciProofFactory(
+            $this->jwsDecoratorBuilder(),
+            $this->jwsVerifierDecorator(),
+            $this->jwksDecoratorFactory(),
+            $this->jwsSerializerManagerDecorator(),
+            $this->timestampValidationLeewayDecorator,
+            $this->helpers(),
+            $this->claimFactory(),
+        );
+    }
+
+
+    public function keyAttestationFactory(): KeyAttestationFactory
+    {
+        return $this->keyAttestationFactory ??= new KeyAttestationFactory(
             $this->jwsDecoratorBuilder(),
             $this->jwsVerifierDecorator(),
             $this->jwksDecoratorFactory(),

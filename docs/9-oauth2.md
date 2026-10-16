@@ -5,7 +5,10 @@ that is [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068), the JSON Web Token
 (JWT) Profile for OAuth 2.0 Access Tokens: an access token which is a signed
 JWT, typed `at+jwt`, that a resource server can validate on its own; and the
 proofs of [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449), OAuth 2.0
-Demonstrating Proof of Possession (DPoP), see [DPoP proofs](#dpop-proofs).
+Demonstrating Proof of Possession (DPoP), see [DPoP proofs](#dpop-proofs); and
+the Client Attestation and Client Attestation PoP JWTs of
+[OAuth 2.0 Attestation-Based Client Authentication](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-attestation-based-client-auth-07),
+see [Client attestations](#client-attestations).
 
 To use it, create an instance of the `\SimpleSAML\OpenID\OAuth2` class.
 
@@ -274,3 +277,106 @@ symmetric signing key `DpopProofException` from `fromData()`; both extend
 what changes with time: an `exp` that has passed since. The messages can quote
 the value they refused, which came from the client: write the error code into a
 response, not the message.
+
+## Client attestations
+
+OAuth 2.0 Attestation-Based Client Authentication
+(draft-ietf-oauth-attestation-based-client-auth-07) authenticates a client
+instance with two JWTs, sent in the `OAuth-Client-Attestation` and
+`OAuth-Client-Attestation-PoP` headers
+(`HttpHeadersEnum::OAuthClientAttestation` and `OAuthClientAttestationPop`): a
+Client Attestation (`oauth-client-attestation+jwt`), signed by an attester,
+which binds the client's identifier (`sub`) to a Client Instance Key
+(`cnf.jwk`); and a Client Attestation PoP
+(`oauth-client-attestation-pop+jwt`), signed with that key. OpenID4VCI 1.0
+Appendix E uses it for wallet attestations, under the token endpoint
+authentication method `attest_jwt_client_auth`
+(`TokenEndpointAuthMethodsEnum::AttestJwtClientAuth`).
+
+`$oAuth2Tools->clientAttestationFactory()` and
+`$oAuth2Tools->clientAttestationPopFactory()` build and parse them. Like the
+DPoP proof factory, each takes a `DateInterval` to hold the timestamps to a
+leeway of its own.
+
+Construction makes the checks of the draft's section 9 which need nothing but
+the JWT itself. For the attestation: `typ`, an algorithm this library knows
+and not `none`, `iss`, `sub`, an `exp` which has not passed, and a `cnf.jwk`
+which is a public key and nothing else (held to the checks DPoP keys are). For
+the PoP: `typ`, the algorithm, `iss`, an `aud` of one or more non-empty
+strings, `jti`, and an `iat` no further ahead than the leeway; an `exp`, when
+present, may not have passed. For both, `crit` and `b64` headers are refused,
+and an optional claim is optional by being absent, not by being `null`.
+
+The rest is the server's:
+
+```php
+use SimpleSAML\OpenID\Exceptions\JwsException;
+use SimpleSAML\OpenID\Exceptions\X509Exception;
+
+try {
+    // Section 9 check 1, one header field of each holding one JWT, comes
+    // before parsing.
+    $clientAttestation = $oAuth2Tools->clientAttestationFactory(new DateInterval('PT10S'))
+        ->fromToken($attestationHeaderValue);
+    $pop = $oAuth2Tools->clientAttestationPopFactory(new DateInterval('PT10S'))
+        ->fromToken($popHeaderValue);
+
+    // Check 5: the attestation is signed by an attester this server trusts
+    // for this client. With X.509 trust (see the X.509 tools), validate its
+    // x5c chain against the client's trust anchors, check the attester's
+    // certificate is the one the client is registered with, and verify.
+    $path = $x509Tools->certificatePathValidator()->validate(
+        $x509Tools->certificateFactory()->chainFromX5c(
+            $clientAttestation->getX509CertificateChain(),
+        ),
+        $clientTrustAnchors,
+    );
+    $clientAttestation->verifyWithX509CertificatePath($path);
+
+    // Check 7, and the PoP's "iss" equal to the attestation's "sub": the PoP
+    // is signed with the Client Instance Key.
+    $pop->verifyWithClientAttestation($clientAttestation);
+} catch (JwsException | X509Exception) {
+    // Refuse with invalid_client.
+}
+
+// Check 4: algorithms this server accepts, for each JWT.
+if (
+    !in_array($clientAttestation->getAlgorithm(), $acceptedAlgorithms, true) ||
+    !in_array($pop->getAlgorithm(), $acceptedAlgorithms, true)
+) {
+    // Refuse with invalid_client.
+}
+
+// Check 9: the PoP's creation time within the window the server allows.
+if ($pop->getIssuedAtNumericDate() < microtime(true) - 60) {
+    // Refuse with invalid_client.
+}
+
+// Check 10: the PoP is for this authorization server.
+if (!$pop->hasAudience('https://as.example.com')) {
+    // Refuse with invalid_client.
+}
+
+// Check 12 and section 10.6: refuse a jti seen before within the window, for
+// instance keyed on the client, the Client Instance Key and the jti.
+$replayKey = hash('sha256', json_encode([
+    $clientAttestation->getSubject(),
+    $clientAttestation->getConfirmationJwkThumbprint(),
+    $pop->getJwtId(),
+]));
+
+// Check 13: a client_id in the request equals the attestation's "sub" (and
+// so the PoP's "iss").
+if (!is_null($clientId) && $clientId !== $clientAttestation->getSubject()) {
+    // Refuse with invalid_client.
+}
+```
+
+The draft also defines a challenge (check 8): `getChallenge()` returns the
+PoP's, for a server which provides challenges to compare.
+
+`verifyWithClientAttestation()` throws `ClientAttestationException`, and so do
+the attestation's and the PoP's getters for a missing value; both extend
+`JwsException`. Construction reports every failure at once in one
+`JwsException`.
