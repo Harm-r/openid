@@ -23,6 +23,7 @@
     </report>
   </coverage>
   <php>
+    <ini name="memory_limit" value="1024M"/>
     <env name="ENV" value="testing"/>
   </php>
   <source>
