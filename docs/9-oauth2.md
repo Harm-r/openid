@@ -312,6 +312,7 @@ The rest is the server's:
 ```php
 use SimpleSAML\OpenID\Exceptions\JwsException;
 use SimpleSAML\OpenID\Exceptions\X509Exception;
+use SimpleSAML\OpenID\Exceptions\X509TrustStoreException;
 
 try {
     // Section 9 check 1, one header field of each holding one JWT, comes
@@ -336,6 +337,10 @@ try {
     // Check 7, and the PoP's "iss" equal to the attestation's "sub": the PoP
     // is signed with the Client Instance Key.
     $pop->verifyWithClientAttestation($clientAttestation);
+} catch (X509TrustStoreException) {
+    // The chain could not be validated at all (the temporary directory is
+    // not writable, say): the server's failure, so server_error rather than a
+    // refused client.
 } catch (JwsException | X509Exception) {
     // Refuse with invalid_client.
 }

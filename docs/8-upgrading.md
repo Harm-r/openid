@@ -8,6 +8,20 @@ it moves.
 Purely additive API — a new class, a new optional argument with a default that
 preserves the old behaviour — is not listed here.
 
+## 0.12.1
+
+### A trust store which can not be set up ends path validation
+
+`X509\CertificatePathValidator::validate()` throws `X509TrustStoreException`,
+a new subclass of `X509Exception`, when the trust store of a validation can not
+be set up: a temporary directory or file which can not be created or written,
+or a warning while OpenSSL loads the files. Code which catches `X509Exception`
+still catches it, and can now tell it apart from a refused chain. What changes
+is a chain issued by more than one trust anchor (a renewed root beside the one
+it renews): such a failure used to be collected with the attempt at each
+trust anchor, the next one being tried, and is now thrown at the first, since
+the next attempt sets up its trust store in the same place.
+
 ## 0.12.0
 
 ### The `openssl` extension is required

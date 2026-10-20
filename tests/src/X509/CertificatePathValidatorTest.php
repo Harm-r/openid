@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Exceptions\X509Exception;
+use SimpleSAML\OpenID\Exceptions\X509TrustStoreException;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\X509\Certificate;
 use SimpleSAML\OpenID\X509\CertificateChain;
@@ -744,14 +745,108 @@ final class CertificatePathValidatorTest extends TestCase
     }
 
 
+    /**
+     * A trust store which can not be set up is the environment's failure, not a verdict on the chain.
+     */
     public function testRefusesWhenTheTemporaryDirectoryIsMissing(): void
     {
         $validator = new CertificatePathValidator($this->temporaryDirectory . DIRECTORY_SEPARATOR . 'missing');
 
-        $this->expectException(X509Exception::class);
+        $this->expectException(X509TrustStoreException::class);
         $this->expectExceptionMessage('Unable to create a temporary directory in');
 
         $validator->validate(new CertificateChain($this->leaf, $this->intermediate), [$this->root]);
+    }
+
+
+    public function testRefusesWhenATemporaryFileCanNotBeCreated(): void
+    {
+        $validator = new class ($this->temporaryDirectory) extends CertificatePathValidator {
+            protected function createTemporaryFile(string $directory, string $contents): string
+            {
+                return parent::createTemporaryFile($directory . DIRECTORY_SEPARATOR . 'missing', $contents);
+            }
+        };
+
+        try {
+            $validator->validate(new CertificateChain($this->leaf, $this->intermediate), [$this->root]);
+            $this->fail('A chain was validated without a trust store.');
+        } catch (X509TrustStoreException $x509TrustStoreException) {
+            $this->assertStringStartsWith(
+                'Unable to create a temporary file in',
+                $x509TrustStoreException->getMessage(),
+            );
+        }
+
+        $this->assertSame([], $this->temporaryDirectoryEntries());
+    }
+
+
+    /**
+     * Thrown as it happened, at the first trust anchor tried, rather than collected with the verdicts of each
+     * trust anchor which issued the chain into one refusal of the chain.
+     */
+    public function testDoesNotTakeAFailureToSetUpTheTrustStoreForAVerdictOnTheChain(): void
+    {
+        $renewedRoot = $this->certificate(
+            'CN=Test Root,O=Example',
+            $this->rootKey,
+            'CN=Test Root,O=Example',
+            $this->rootKey,
+            CertificateBuilder::caExtensions(),
+            '-2 hours',
+            '+2 years',
+        );
+        $missingDirectory = $this->temporaryDirectory . DIRECTORY_SEPARATOR . 'missing';
+        $validator = new class ($missingDirectory) extends CertificatePathValidator {
+            public int $attempts = 0;
+
+
+            protected function createPrivateDirectory(string $directory): string
+            {
+                ++$this->attempts;
+
+                return parent::createPrivateDirectory($directory);
+            }
+        };
+
+        try {
+            $validator->validate(new CertificateChain($this->leaf, $this->intermediate), [$this->root, $renewedRoot]);
+            $this->fail('A chain was validated without a trust store.');
+        } catch (X509TrustStoreException $x509TrustStoreException) {
+            $this->assertStringStartsWith(
+                'Unable to create a temporary directory in',
+                $x509TrustStoreException->getMessage(),
+            );
+        }
+
+        $this->assertSame(1, $validator->attempts);
+    }
+
+
+    /**
+     * A chain OpenSSL refuses, here for an expired leaf, is refused as an X509Exception which is not a trust store
+     * failure.
+     */
+    public function testAChainOpenSslRefusesIsNotATrustStoreFailure(): void
+    {
+        $expiredLeaf = $this->certificate(
+            'CN=Expired Leaf',
+            $this->leafKey,
+            'CN=Test Intermediate,O=Example',
+            $this->intermediateKey,
+            CertificateBuilder::leafExtensions(),
+            '-2 days',
+            '-1 day',
+        );
+
+        try {
+            $this->sut()->validate(new CertificateChain($expiredLeaf, $this->intermediate), [$this->root]);
+            $this->fail('A chain with an expired leaf was validated.');
+        } catch (X509Exception $x509Exception) {
+            $this->assertStringStartsWith('The certificate chain failed path validation', $x509Exception->getMessage());
+            $this->assertNotInstanceOf(X509TrustStoreException::class, $x509Exception);
+        }
     }
 
 
@@ -870,10 +965,38 @@ final class CertificatePathValidatorTest extends TestCase
             }
         };
 
-        $this->expectException(X509Exception::class);
+        $this->expectException(X509TrustStoreException::class);
         $this->expectExceptionMessage('Unable to set up the trust store for path validation: ');
 
         $validator->validate(new CertificateChain($this->leaf, $this->intermediate), [$this->root]);
+    }
+
+
+    public function testRefusesWhenOpenSslCanNotLoadTheIntermediates(): void
+    {
+        $validator = new class ($this->temporaryDirectory) extends CertificatePathValidator {
+            private int $calls = 0;
+
+
+            protected function createTemporaryFile(string $directory, string $contents): string
+            {
+                $contents = $this->calls++ === 1 ? "not a certificate\n" : $contents;
+
+                return parent::createTemporaryFile($directory, $contents);
+            }
+        };
+
+        try {
+            $validator->validate(new CertificateChain($this->leaf, $this->intermediate), [$this->root]);
+            $this->fail('A chain was validated with intermediates OpenSSL could not load.');
+        } catch (X509TrustStoreException $x509TrustStoreException) {
+            $this->assertStringStartsWith(
+                'Unable to set up the trust store for path validation: ',
+                $x509TrustStoreException->getMessage(),
+            );
+        }
+
+        $this->assertSame([], $this->temporaryDirectoryEntries());
     }
 
 

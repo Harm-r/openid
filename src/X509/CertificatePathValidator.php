@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\OpenID\X509;
 
 use SimpleSAML\OpenID\Exceptions\X509Exception;
+use SimpleSAML\OpenID\Exceptions\X509TrustStoreException;
 
 /**
  * Validates a certificate chain, such as one an "x5c" JOSE header parameter carries, against a set of trust
@@ -17,8 +18,10 @@ use SimpleSAML\OpenID\Exceptions\X509Exception;
  * for as long as it was given no file it could load, and to OpenSSL's default CA directory for as long as it was
  * given no directory: it would then trust whatever the system trusts. So every validation gets a trust store of
  * its own, in a directory of its own which only this process's user may enter: the trust anchor written to a
- * file, and an empty directory, all removed again when the validation ends. A warning while OpenSSL loads them,
- * which is how PHP reports a file it could not load, refuses the chain.
+ * file, and an empty directory, all removed again when the validation ends. A trust store which can not be set up
+ * is an X509TrustStoreException, thrown as soon as it happens: the temporary directory not writable or full, or a
+ * warning while OpenSSL loads the files, which is how PHP reports a file it could not load. A failure of the
+ * environment rather than a verdict on the chain, which a caller can tell from one.
  *
  * PHP passes OpenSSL no verification flags, so X509_V_FLAG_PARTIAL_CHAIN, which would let a certificate that is
  * not self-signed act as a trust anchor, is out of reach: a trust anchor has to be a self-signed CA certificate.
@@ -98,7 +101,9 @@ class CertificatePathValidator
      * followed by the trust anchor OpenSSL validated it with.
      *
      * @param array<\SimpleSAML\OpenID\X509\Certificate> $trustAnchors
-     * @throws \SimpleSAML\OpenID\Exceptions\X509Exception
+     * @throws \SimpleSAML\OpenID\Exceptions\X509TrustStoreException When the trust store of the validation can
+     * not be set up. Not a verdict on the chain.
+     * @throws \SimpleSAML\OpenID\Exceptions\X509Exception When the chain or the trust anchors are refused.
      */
     public function validate(CertificateChain $chain, array $trustAnchors): CertificateChain
     {
@@ -206,6 +211,9 @@ class CertificatePathValidator
                 $this->validateWithOpenSsl($certificates, $issuingTrustAnchor);
 
                 return new CertificateChain(...[...$certificates, $issuingTrustAnchor]);
+            } catch (X509TrustStoreException $x509TrustStoreException) {
+                // Not a verdict on the chain with this trust anchor, nor would the next one fare better.
+                throw $x509TrustStoreException;
             } catch (X509Exception $x509Exception) {
                 $failures[] = $x509Exception;
             }
@@ -231,6 +239,7 @@ class CertificatePathValidator
 
     /**
      * @param non-empty-list<\SimpleSAML\OpenID\X509\Certificate> $certificates
+     * @throws \SimpleSAML\OpenID\Exceptions\X509TrustStoreException
      * @throws \SimpleSAML\OpenID\Exceptions\X509Exception
      */
     protected function validateWithOpenSsl(array $certificates, Certificate $trustAnchor): void
@@ -292,7 +301,7 @@ class CertificatePathValidator
         }
 
         if ($callWarnings !== []) {
-            throw new X509Exception(
+            throw new X509TrustStoreException(
                 'Unable to set up the trust store for path validation: ' . implode('; ', $callWarnings),
             );
         }
@@ -322,7 +331,7 @@ class CertificatePathValidator
      * A file of a name no other file has, created by this call, readable and writable by this process's user
      * only, and holding the given contents.
      *
-     * @throws \SimpleSAML\OpenID\Exceptions\X509Exception
+     * @throws \SimpleSAML\OpenID\Exceptions\X509TrustStoreException
      */
     protected function createTemporaryFile(string $directory, string $contents): string
     {
@@ -332,7 +341,7 @@ class CertificatePathValidator
         $handle = fopen($path, 'x');
 
         if ($handle === false) {
-            throw new X509Exception(sprintf('Unable to create a temporary file in %s.', $directory));
+            throw new X509TrustStoreException(sprintf('Unable to create a temporary file in %s.', $directory));
         }
 
         $isPrivate = chmod($path, 0600);
@@ -341,7 +350,7 @@ class CertificatePathValidator
 
         if (!$isPrivate || $written !== strlen($contents)) {
             unlink($path);
-            throw new X509Exception(sprintf('Unable to write a temporary file in %s.', $directory));
+            throw new X509TrustStoreException(sprintf('Unable to write a temporary file in %s.', $directory));
         }
 
         return $path;
@@ -352,7 +361,7 @@ class CertificatePathValidator
      * A directory of a name nothing else has, created by this call, so empty, and which only this process's user
      * may enter.
      *
-     * @throws \SimpleSAML\OpenID\Exceptions\X509Exception
+     * @throws \SimpleSAML\OpenID\Exceptions\X509TrustStoreException
      */
     protected function createPrivateDirectory(string $directory): string
     {
@@ -360,7 +369,7 @@ class CertificatePathValidator
 
         // Fails if anything of that name exists already. The umask can only take permissions away from 0700.
         if (!mkdir($path, 0700)) {
-            throw new X509Exception(sprintf('Unable to create a temporary directory in %s.', $directory));
+            throw new X509TrustStoreException(sprintf('Unable to create a temporary directory in %s.', $directory));
         }
 
         return $path;
