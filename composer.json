@@ -37,7 +37,8 @@
         "psr/simple-cache": "^3",
         "spomky-labs/pki-framework": "^1.2.1",
         "symfony/polyfill-intl-normalizer": "^1.27",
-        "web-token/jwt-library": "^4.3"
+        "web-token/jwt-library": "^4.3",
+        "web-token/jwt-unsecured": "^4.3"
     },
     "suggest": {
         "ext-curl": "Needed for outbound address pinning. Without it a destination policy that requires pinning, which is what DID resolution uses, refuses every request."
