@@ -8,14 +8,9 @@ composer require simplesamlphp/openid
 
 ## ML-DSA runtime support
 
-ML-DSA requires `web-token/jwt-library` 4.3.0 or later. Until 4.3.0 is
-released, this library targets its `4.3.x-dev` development branch (the upstream
-`master` branch). PHP 8.4 or later and PHP's loaded OpenSSL library must provide
-ML-DSA (OpenSSL 3.5 or later). Existing algorithms remain usable on PHP 8.2/8.3
-when their own runtime dependencies are available. Composer stability settings
-are root-only: applications consuming this development version must allow the
-required development package, for example with `minimum-stability: dev` and
-`prefer-stable: true`.
+ML-DSA requires `web-token/jwt-library` 4.3.1 or later, PHP 8.4 or later, and an
+OpenSSL runtime with ML-DSA support (OpenSSL 3.5 or later). Existing algorithms
+remain usable on PHP 8.2 and 8.3 when their own runtime dependencies are available.
 
 Check availability before offering an algorithm to a caller:
 

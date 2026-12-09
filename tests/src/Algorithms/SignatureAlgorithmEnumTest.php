@@ -45,6 +45,7 @@ final class SignatureAlgorithmEnumTest extends TestCase
             ES512::class,
             SignatureAlgorithmEnum::ES512->instance(),
         );
+        $this->assertTrue(SignatureAlgorithmEnum::none->isSupported());
         $this->assertInstanceOf(
             None::class,
             SignatureAlgorithmEnum::none->instance(),
@@ -87,13 +88,6 @@ final class SignatureAlgorithmEnumTest extends TestCase
 
         $this->assertTrue(SignatureAlgorithmEnum::EdDSA->isSupported());
         $this->assertInstanceOf(EdDSA::class, SignatureAlgorithmEnum::EdDSA->instance());
-    }
-
-
-    public function testUnsecuredAlgorithmHasNoRuntimeDependencies(): void
-    {
-        $this->assertTrue(SignatureAlgorithmEnum::none->isSupported());
-        $this->assertInstanceOf(None::class, SignatureAlgorithmEnum::none->instance());
     }
 
 
